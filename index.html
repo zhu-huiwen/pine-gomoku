@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f4f4e9">
+<title>松间五子棋 · 双人对弈</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app">
+  <header>
+    <div class="brand"><img src="mark.svg" alt=""><h1>松间五子棋</h1><span class="seal">对<br>弈</span></div>
+    <nav aria-label="游戏设置">
+      <button id="new" title="另开一个房间"><i data-icon="plus"></i>新房间</button>
+      <button id="help"><i data-icon="book"></i>玩法说明</button>
+      <span class="divider"></span>
+      <button class="square" id="sound" title="关闭音效" aria-label="关闭音效" aria-pressed="true"><i data-icon="sound"></i></button>
+      <button class="square" id="fullscreen" title="全屏" aria-label="全屏"><i data-icon="expand"></i></button>
+    </nav>
+  </header>
+  <div class="arena">
+    <section class="board" aria-label="十五路五子棋盘">
+      <div class="engraving"></div>
+      <div id="grid" role="grid" aria-label="用方向键移动，空格或回车落子">
+        <svg id="lines" viewBox="0 0 700 700" aria-hidden="true"></svg>
+        <div id="coords"></div>
+        <div id="cells"></div>
+        <svg id="win" viewBox="0 0 700 700" aria-hidden="true"></svg>
+      </div>
+    </section>
+    <aside>
+      <section class="paper match">
+        <div class="row">
+          <h2><i data-icon="persons"></i>双人对弈</h2>
+          <div class="status" id="connection" role="status">连接中</div>
+          <button class="tiny" id="link" title="复制房间链接" aria-label="复制房间链接" hidden><i data-icon="link"></i></button>
+        </div>
+        <div class="versus">
+          <div class="player" id="p0">
+            <div class="portrait"><img src="black.svg" alt=""><b class="stone"></b></div>
+            <span class="identity">我</span>
+          </div>
+          <div class="middle">
+            <div class="score"><span id="a">0</span><span class="colon">:</span><span id="b">0</span></div>
+            <div class="round" id="round">第 1 局</div>
+          </div>
+          <div class="player" id="p1">
+            <div class="portrait"><img src="white.svg" alt=""><b class="stone white"></b></div>
+            <span class="identity">好友</span>
+          </div>
+        </div>
+        <div id="notice" aria-live="polite"></div>
+        <div id="actions"></div>
+      </section>
+      <section class="paper chat">
+        <div class="row"><h2><i data-icon="talk"></i>对局聊天</h2><button class="tiny" id="chatinfo" title="聊天说明" aria-label="聊天说明"><i data-icon="info"></i></button></div>
+        <div id="messages" role="log" aria-live="polite" aria-label="聊天记录">
+          <div class="empty"><img src="birds.svg" alt=""><span id="say">好友加入后，就可以聊天啦</span></div>
+        </div>
+        <form id="form">
+          <button type="button" class="tiny" id="emoji" aria-label="表情" title="表情"><i data-icon="smile"></i></button>
+          <input type="text" id="input" placeholder="说点什么…" autocomplete="off" maxlength="120" aria-label="聊天消息">
+          <button id="send" type="submit" aria-label="发送消息" title="发送"><i data-icon="send"></i></button>
+          <div id="emojis" hidden></div>
+        </form>
+      </section>
+    </aside>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<dialog id="dialog" aria-labelledby="title">
+  <button class="tiny" id="close" aria-label="关闭"><i data-icon="x"></i></button>
+  <h2 id="title"></h2>
+  <div id="content"></div>
+  <div id="options"></div>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>
