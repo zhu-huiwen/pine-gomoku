@@ -1,8 +1,11 @@
 import {black,turn,nameOf,undoCount} from './rules.js'
 import {Room,newRoom,read,save} from './room.js'
-import {icon} from './icons.js'
+import {icon} from './icons.js?v=2'
+import {finish, dismiss, crown, outcome} from './finish.js'
 const $=id=>document.getElementById(id)
 document.querySelectorAll('[data-icon]').forEach(e=>e.outerHTML=icon(e.dataset.icon))
+let review=null, autoplay=null, aim=-1, guideEnabled=false
+const voices=new Set()
 let toastTimer, soundOn=read('pine.sound')!==false, ctx, anim=-1, cursor=112
 const room=new Room({update:render,change,chat:addBubble,ack})
 const actions=$('actions'), dialog=$('dialog')
@@ -16,11 +19,12 @@ function audio(){
 }
 addEventListener('pointerdown',audio,{once:true})
 addEventListener('keydown',audio,{once:true})
-function note(freq,duration,volume=0.08,delay=0){
+function note(freq,duration,volume=0.08,delay=0,chime=false){
   if(!soundOn||!ctx)return
   const osc=ctx.createOscillator(), gain=ctx.createGain(), t=ctx.currentTime+delay
-  osc.frequency.setValueAtTime(freq,t);osc.frequency.exponentialRampToValueAtTime(freq*.87,t+duration)
+  osc.frequency.setValueAtTime(freq,t);if(!chime)osc.frequency.exponentialRampToValueAtTime(freq*.87,t+duration)
   gain.gain.setValueAtTime(volume,t);gain.gain.exponentialRampToValueAtTime(.0001,t+duration)
+  voices.add(osc);osc.onended=()=>voices.delete(osc)
   osc.connect(gain).connect(ctx.destination);osc.start(t);osc.stop(t+duration)
 }
 function clickSound(white=false){
@@ -36,6 +40,7 @@ soundIcon()
 $('sound').onclick=()=>{
   soundOn=!soundOn;soundIcon();save('pine.sound',soundOn)
   if(soundOn)clickSound()
+  else for(const osc of voices)osc.stop()
   toast(soundOn?'已开启音效':'已关闭音效')
 }
 $('fullscreen').onclick=async()=>{
@@ -63,6 +68,7 @@ $('help').onclick=()=>modal('五子棋玩法',
  '<p><strong>邀请好友</strong>　把房间链接发给好友，两人打开同一条链接即可开局。第一位进入的人执黑。</p>'+
  '<p><strong>轮流落子</strong>　黑棋先行。单击交叉点落子，也可以用方向键移动，按空格或回车确认。红点标记上一手。</p>'+
  '<p><strong>五子连珠</strong>　横、竖、斜任意方向先连成五子或以上即胜，无禁手。和棋不计分，再来一局交换先后手。</p>'+
+ '<p><strong>复盘</strong>　结束后点「复盘」查看手数，拖动进度条，或用 ← → 逐手回看。按 Esc 可退出。只有你能看到自己的复盘进度。</p>'+
  '<p><strong>回到棋局</strong>　用原浏览器重新打开房间链接即可续下。更换浏览器时，可新开房间再邀请。</p>')
 $('chatinfo').onclick=()=>modal('对局聊天','聊天只在两人同时在线时发送，按回车就能发出。消息不会保存到棋局里，刷新后清空。房间链接请只发给要一起下棋的人。')
 function another(){location.hash=newRoom()}
@@ -93,6 +99,20 @@ for(let i=0;i<15;i++){
 }
 for(const [x,y] of [[3,3],[3,11],[7,7],[11,3],[11,11]])lines+='<circle r="5.2" cx="'+50*x+'" cy="'+50*y+'"/>'
 $('lines').innerHTML=lines
+function target(i){
+  if(!guideEnabled||i<0||cells[i]?.classList.contains('taken'))i=-1
+  if(aim===i)return
+  aim=i
+  const guide=$('guide')
+  guide.hidden=i<0
+  guide.style.setProperty('--x',i%15*100/14+'%')
+  guide.style.setProperty('--y',Math.floor(i/15)*100/14+'%')
+  const name=i>=0?nameOf(i):''
+  for(const span of $('coords').children){
+    span.classList.toggle('aim',i>=0&&(span.textContent===name[0]||span.textContent===name.slice(1)))
+  }
+}
+$('cells').onpointerleave=()=>target(-1)
 function moveFocus(i){
   cells[cursor].tabIndex=-1;cursor=i;cells[i].tabIndex=0;cells[i].focus({preventScroll:true})
 }
@@ -101,7 +121,11 @@ for(let i=0;i<225;i++){
   c.className='point';c.tabIndex=i===cursor?0:-1
   c.setAttribute('aria-label',nameOf(i))
   c.style.left=i%15*100/14+'%'; c.style.top=Math.floor(i/15)*100/14+'%'
+  c.onpointerenter=()=>target(i)
+  c.onfocus=()=>target(i)
+  c.onblur=()=>target(-1)
   c.onclick=()=>{
+    if(room.state?.end)return
     moveFocus(i)
     if(!room.live){
       if(room.full)return toast('这个房间已有两人')
@@ -109,9 +133,11 @@ for(let i=0;i<225;i++){
     }
     if(room.pending||room.state.end||room.state.request)return
     if(turn(room.state)!==room.seat)return toast('现在轮到好友落子')
+    if(room.state.moves.includes(i))return toast('这里已经有棋子了')
     room.play('move',i)
   }
   c.onkeydown=e=>{
+    if(review!==null||room.state?.end)return
     const delta={ArrowLeft:-1,ArrowRight:1,ArrowDown:15,ArrowUp:-15}[e.key]
     if(!delta)return
     e.preventDefault()
@@ -122,44 +148,115 @@ for(let i=0;i<225;i++){
   cells.push(c);$('cells').append(c)
 }
 function draw(s,active){
-  const moves=s?.moves||[], pending=room.pending?.action
+  const moves=review===null?s?.moves||[]:s.moves.slice(0,review), pending=room.pending?.action
+  const path=s?.end&&(review===null||review===s.moves.length)?s.end.line:[]
+  guideEnabled=active
+  if(!active)target(-1)
+  else if(aim===-1){
+    const hovered=$('cells').querySelector('.point:hover,.point:focus-visible')
+    if(hovered)target(cells.indexOf(hovered))
+  }
+  $('cells').classList.toggle('numbered',review!==null)
   $('cells').classList.toggle('active',active)
   const piece=new Map(moves.map((v,i)=>[v,i]))
   for(let i=0;i<225;i++){
     const c=cells[i], at=piece.get(i), taken=at!==undefined
     const white=(taken?at:moves.length)%2===1
     const here=pending?.kind==='move'&&pending.pos===i
-    const cls='point'+(taken?' taken':'')+(white?' white':'')+(here?' pending':'')+(taken&&at===moves.length-1?' latest':'')
+    const number=review!==null&&taken?String(at+1):''
+    if(c.dataset.order!==number)c.dataset.order=number
+    const cls='point'+(path.includes(i)?' winning':'')+(taken?' taken':'')+(white?' white':'')+(here?' pending':'')+(taken&&at===moves.length-1?' latest':'')
     if(c.className!==cls && c.className!==cls+' drop'){
       c.className=cls+(i===anim?' drop':'')
       c.setAttribute('aria-label',nameOf(i)+(taken?white?' 白棋':' 黑棋':''))
     }
   }
   anim=-1
-  const path=s?.end?.line||[]
-  $('win').innerHTML=path.length?'<line x1="'+point(path[0])[0]+'" y1="'+point(path[0])[1]+'" x2="'+point(path.at(-1))[0]+'" y2="'+point(path.at(-1))[1]+'"/>':''
+  const mark=$('win')
+  if(mark.dataset.line!==path.join()){
+    mark.dataset.line=path.join()
+    mark.innerHTML=path.length?'<line pathLength="1" x1="'+point(path[0])[0]+'" y1="'+point(path[0])[1]+'" x2="'+point(path.at(-1))[0]+'" y2="'+point(path.at(-1))[1]+'"/>':''
+  }
 }
+function pause(){
+  clearInterval(autoplay);autoplay=null
+  setIcon($('play'),'play','播放复盘')
+}
+function showStep(value,playing=false){
+  if(review===null)return
+  const s=room.state, n=s.moves.length
+  const dest=Math.max(0,Math.min(n,value))
+  if(!playing||dest===n)pause()
+  if(playing&&dest===review+1){
+    anim=s.moves[dest-1];clickSound(dest%2===0)
+  }
+  review=dest
+  $('timeline').max=n;$('timeline').value=dest
+  $('step').textContent=dest+' / '+n
+  $('prev').disabled=dest===0;$('next').disabled=dest===n
+  $('round').textContent=s.request?(s.request.from===room.seat?'已邀好友再战':'好友邀你再战'):dest?'复盘 · '+nameOf(s.moves[dest-1]):'复盘 · 开局'
+  draw(s,false)
+}
+function toggleReview(){
+  pause();dismiss()
+  review=review===null?room.state.moves.length:null
+  render()
+  if(review!==null)$('timeline').focus({preventScroll:true})
+}
+$('timeline').oninput=e=>showStep(+e.target.value)
+$('prev').onclick=()=>showStep(review-1)
+$('next').onclick=()=>showStep(review+1)
+$('play').onclick=()=>{
+  if(autoplay)return pause()
+  if(review===room.state.moves.length)showStep(0)
+  setIcon($('play'),'pause','暂停复盘')
+  autoplay=setInterval(()=>showStep(review+1,true),730)
+  showStep(review+1,true)
+}
+document.addEventListener('keydown',e=>{
+  if(dialog.open||e.target===$('input')||e.metaKey||e.altKey||e.ctrlKey)return
+  if(e.key==='Escape'){
+    if(review!==null)toggleReview()
+    else dismiss()
+  }
+  if(review!==null&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+    e.preventDefault()
+    showStep(({Home:0,End:room.state.moves.length,ArrowLeft:review-1,ArrowRight:review+1})[e.key])
+  }
+})
 function change(old,s){
   if(!old&&s.moves.length===0){note(554,.23);note(740,.28,.08,.13)}
   if(old&&s.moves.length>old.moves.length){
     anim=s.moves.at(-1);clickSound(s.moves.length%2===0)
   }
-  if(old?.request&&!s.request&&s.round===old.round&&old.moves.length===s.moves.length){
-    toast(old.request.from===room.seat?'请求已结束':'请求已关闭')
+  if(s.request&&!old?.request&&s.request.from!==room.seat){
+    note(740,.32,.06,0,true);note(988,.36,.06,.15,true)
   }
-  if(old?.round<s.round)toast('新的一局，交换先后手')
+  if(old?.request&&!s.request&&s.round===old.round&&old.moves.length===s.moves.length){
+    const undo=old.request.kind==='undo'
+    toast(old.request.from===room.seat?(undo?'悔棋请求已结束':'再战邀请已结束'):(undo?'已关闭悔棋请求':'已关闭再战邀请'))
+  }
+  if(old?.round<s.round){
+    pause();review=null;dismiss()
+    toast('新的一局，'+(black(s)===room.seat?'你执黑先行':'好友执黑先行'))
+  }
   if(old?.moves.length>s.moves.length&&s.round===old.round)toast('已悔棋')
-  if(s.end&&!old?.end){
+  if(s.end&&(!old?.end||old.round!==s.round)){
     if(dialog.open)dialog.close()
-    const won=s.end.winner===room.seat
-    ;(won?[523,659,784,1047]:[554,440,370]).forEach((f,i)=>note(f,.44,.085,.14*i+.16))
+    finish(s,room.seat,note)
   }
 }
 function render(){
   const s=room.state, live=room.live, seat=room.seat, busy=!!room.pending
+  if(review!==null&&!s?.end){
+    pause();review=null
+  }
+  $('playback').hidden=review===null
+  $('notice').hidden=review!==null
+  $('round').classList.toggle('invite',!!s?.request&&review!==null)
   const playing=live&&!s.end&&!s.request
   const mine=playing&&turn(s)===seat&&!busy
-  draw(s,mine)
+  if(review===null)draw(s,mine)
   $('connection').className='status'+(room.inside?' ok':'')
   $('connection').textContent=room.full?'已满员':room.inside?live?'双方在线':'已连接':room.phase==='retry'?'重连中':'连接中'
   $('link').hidden=!s||room.full
@@ -170,18 +267,32 @@ function render(){
     p.querySelector('.stone').classList.toggle('white',white)
     p.querySelector('.identity').textContent=(k===seat?'我':'好友')+' · '+(white?'白棋':'黑棋')
     p.classList.toggle('active',playing&&turn(s)===k)
+    const leads=s?.end?.winner===k
+    p.classList.toggle('leading',leads)
+    $(k?'b':'a').classList.toggle('scored',leads)
+    const badge=p.querySelector('.crown')
+    if(leads&&!badge)p.querySelector('.portrait').insertAdjacentHTML('beforeend',crown)
+    if(!leads)badge?.remove()
   }
   $('input').disabled=$('emoji').disabled=!live
   $('send').disabled=!live||!$('input').value.trim()
   $('say').textContent=live?'和好友打个招呼吧':s?'等待好友重新连接':'好友加入后，就可以聊天啦'
   if(!live)$('emojis').hidden=true
-  document.title=(mine?'轮到你了 · ':'')+'松间五子棋'
+  const title=s?.request&&s.request.from!==seat?(s.request.kind==='undo'?'好友请求悔棋':'好友邀你再战'):
+    s?.end?({win:'你赢啦',loss:'惜败',draw:'和棋'})[outcome(s,seat)]:mine?'轮到你了':''
+  document.title=(title?title+' · ':'')+'松间五子棋'
   const info=$('notice')
   actions.replaceChildren()
   const act=(label,func,kind='',ico='',disabled=busy)=>button(actions,label,func,kind,ico,disabled)
+  if(review!==null)showStep(review,!!autoplay)
   if(room.full){
     info.textContent='这个房间已经有两位棋手'
     act('新开房间',another,'primary','plus',false)
+  }else if(!live&&s?.end){
+    info.innerHTML=icon('time')+(room.inside?'等待好友重新连接…':'正在重新连接…')
+    act(review===null?'复盘':'退出复盘',toggleReview,'','replay',false)
+    if(room.inside)act('邀请好友',copy,'primary','link',false)
+    else act('重新连接',()=>room.open(true),'primary','again',false)
   }else if(!room.inside&&room.phase==='retry'){
     info.innerHTML=icon('again')+'网络中断，正在自动重连'
     act('立即重连',()=>room.open(true),'primary','again',false)
@@ -193,12 +304,21 @@ function render(){
     const from=s.request.from, own=from===seat, undo=s.request.kind==='undo'
     const phrase=undo?'悔棋（退 '+undoCount(s,from)+' 手）':'再来一局'
     info.textContent=own?'等待好友同意'+phrase:'好友想'+phrase
-    if(own)act('取消请求',()=>room.play('cancel'))
-    else{act('拒绝',()=>room.play('reject'));act('同意',()=>room.play('accept'),'primary','check')}
+    if(own){
+      if(s.end)act(review===null?'复盘':'退出复盘',toggleReview,'','replay')
+      act('取消请求',()=>room.play('cancel'))
+    }
+    else{act(undo?'拒绝':'稍后',()=>room.play('reject'));act(review!==null?'同意再战':'同意',()=>room.play('accept'),'primary','check')}
   }else if(s.end){
-    const end=s.end
-    const verdict=end.winner===-1?'和棋':end.winner===seat?'你赢了！':'好友获胜'
-    info.innerHTML=icon('trophy')+'<strong class="won">'+verdict+'</strong><span class="meta">'+(end.type==='resign'?'认输结束':'共 '+s.moves.length+' 手')+'</span>'
+    const kind=outcome(s,seat)
+    const [symbol,cls,verdict]={
+      win:['trophy','won','你赢了！'],
+      loss:['leaf','lost','好友获胜'],
+      draw:['draw','tied','和棋']
+    }[kind]
+    info.innerHTML=icon(symbol)+'<strong class="'+cls+'">'+verdict+'</strong><span class="meta">'+
+      (s.end.type==='resign'?'认输结束':'共 '+s.moves.length+' 手')+'</span>'
+    act(review===null?'复盘':'退出复盘',toggleReview,'','replay')
     act('再来一局',()=>room.play('again'),'primary','again')
   }else{
     const count=s.moves.length

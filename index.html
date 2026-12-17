@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f4f4e9">
 <title>松间五子棋 · 双人对弈</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main class="app">
@@ -28,9 +28,21 @@
       <div id="grid" role="grid" aria-label="用方向键移动，空格或回车落子">
         <svg id="lines" viewBox="0 0 700 700" aria-hidden="true"></svg>
         <div id="coords"></div>
+        <div id="guide" hidden aria-hidden="true"></div>
         <div id="cells"></div>
         <svg id="win" viewBox="0 0 700 700" aria-hidden="true"></svg>
       </div>
+      <canvas id="particles" aria-hidden="true" hidden></canvas>
+      <section id="result" aria-label="本局结果" hidden>
+        <div class="scrollPaper">
+          <div id="mascot" aria-hidden="true"></div>
+          <div class="story">
+            <strong id="verdict"></strong>
+            <span id="reason"></span>
+          </div>
+          <button class="tiny" id="dismiss" title="收起画卷 (Esc)" aria-label="收起画卷"><i data-icon="x"></i></button>
+        </div>
+      </section>
     </section>
     <aside>
       <section class="paper match">
@@ -54,6 +66,13 @@
           </div>
         </div>
         <div id="notice" aria-live="polite"></div>
+        <div id="playback" role="group" aria-label="棋局复盘" hidden>
+          <button class="tiny" id="prev" title="上一手 (←)" aria-label="上一手"><i data-icon="prev"></i></button>
+          <button class="tiny" id="play" title="播放" aria-label="播放"><i data-icon="play"></i></button>
+          <button class="tiny" id="next" title="下一手 (→)" aria-label="下一手"><i data-icon="next"></i></button>
+          <input type="range" id="timeline" min="0" step="1" aria-label="复盘进度">
+          <output for="timeline" id="step"></output>
+        </div>
         <div id="actions"></div>
       </section>
       <section class="paper chat">
@@ -78,6 +97,6 @@
   <div id="content"></div>
   <div id="options"></div>
 </dialog>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=2"></script>
 </body>
 </html>

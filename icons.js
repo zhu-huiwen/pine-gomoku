@@ -1,4 +1,11 @@
 const icons={
+ play:'<path d="M7 4v16l12-8z" fill="currentColor"/>',
+ pause:'<path d="M8 5v14M16 5v14" stroke-width="4"/>',
+ prev:'<path d="M15 5l-7 7 7 7"/>',
+ next:'<path d="M9 5l7 7-7 7"/>',
+ replay:'<path d="M3 4v6h6M4 10a8.5 8.5 0 1 1 1 7M12 8v5l3 2"/>',
+ leaf:'<path d="M4 21Q5 16 14 10M6 17C-2 4 14 7 20 3Q21 22 6 17"/>',
+ draw:'<path d="M5 9h14M5 15h14"/>',
  plus:'<path d="M12 4v16M4 12h16"/>',
  book:'<path d="M12 6c-3-2-6-3-10-2v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15"/>',
  sound:'<path d="M11 4 6 8H3v8h3l5 4zM15 8a6 6 0 010 8M18 5a10 10 0 010 14"/>',

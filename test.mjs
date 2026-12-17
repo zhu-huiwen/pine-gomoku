@@ -26,3 +26,19 @@ assert.equal(step(g,'b',{kind:'move',pos:101,rev:1}),null)
 assert.equal(step(g,'b',{kind:'move',pos:-1,rev:2}),null)
 assert.equal(step(g,'x',{kind:'move',pos:101,rev:2}),null)
 console.log('all rules passed')
+
+// A full board without a winning row. Adjacent rows invert pairs of stones.
+g=start('a','b')
+const groups=[[],[]]
+for(let pos=0;pos<225;pos++){
+  const stripe=(pos%15+2*Math.floor(pos/15))%4
+  groups[stripe<2?0:1].push(pos)
+}
+for(let i=0;i<225;i++)move(groups[i%2].shift())
+assert.equal(g.end.type,'draw')
+assert.deepEqual(g.score,[0,0])
+act('b','again');act('a','accept')
+assert.equal(g.round,2)
+assert.equal(turn(g),1)
+assert.deepEqual(g.moves,[])
+console.log('draw and rematch passed')
